@@ -18,6 +18,8 @@ export function enmokuDetailSSR({ id, data, catalogEntry, relatedColumns = [], g
   const info = data.info || {};
   const cast = Array.isArray(data.cast) ? data.cast : [];
   const authors = Array.isArray(data.authors) ? data.authors : [];
+  const isSonezaki = id === "sonezakisinju" && lang === "ja";
+  const sonezakiTitle = "曽根崎心中のあらすじ・見どころ・登場人物｜気良歌舞伎の舞台映像つき";
 
   // Verified Kera Kabuki videos for these two Japanese play guides.
   const videoGuides = {
@@ -50,14 +52,16 @@ export function enmokuDetailSSR({ id, data, catalogEntry, relatedColumns = [], g
 
   // あらすじの先頭120文字をdescriptionに
   const descText = synopsis.replace(/\n/g, " ").slice(0, 150).trim();
-  const ogDesc = `${t("enmoku.og_desc", lang).replace("${title}", title)}${descText}…`;
+  const ogDesc = isSonezaki
+    ? "近松門左衛門『曽根崎心中』のあらすじと登場人物を紹介。約5分の解説動画と、気良歌舞伎が上演した天満屋の場の映像で、お初と徳兵衛の「足の会話」をたどります。"
+    : `${t("enmoku.og_desc", lang).replace("${title}", title)}${descText}…`;
   const pageUrl = `https://kabukiplus.com${lp}/kabuki/navi/enmoku/${encodeURIComponent(id)}`;
 
   // JSON-LD 構造化データ
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
-    "headline": `${title} — ${t("enmoku.jsonld_suffix", lang)}`,
+    "headline": isSonezaki ? sonezakiTitle : `${title} — ${t("enmoku.jsonld_suffix", lang)}`,
     "description": ogDesc,
     "url": pageUrl,
     "publisher": {
@@ -175,12 +179,17 @@ export function enmokuDetailSSR({ id, data, catalogEntry, relatedColumns = [], g
       <section class="enmoku-section" id="sec-synopsis" itemprop="articleBody">
         <h2 class="enmoku-section-title">${t("enmoku.section_synopsis", lang)}</h2>
         <div class="detail-text">${formatSSR(synopsis || t("enmoku.no_data", lang))}</div>
+        ${isSonezaki ? '<p><a href="https://www.youtube.com/watch?v=LVxIwWGDrCU">曽根崎心中のあらすじと見どころを動画で観る（約5分）</a></p>' : ""}
       </section>
 
       ${highlights ? `
       <section class="enmoku-section" id="sec-highlights">
         <h2 class="enmoku-section-title">${t("enmoku.section_highlights", lang)}</h2>
         <div class="detail-text">${formatSSR(highlights)}</div>
+        ${isSonezaki ? `
+        <h3 id="ashi-no-kaiwa">天満屋で、お初と徳兵衛はどうやって心を通わせる？</h3>
+        <p class="detail-text">お初は九平次に言い返すようにして、縁の下の徳兵衛に「死ぬる覚悟が聞きたい」と問いかけます。声を出せば居場所が知れてしまう徳兵衛は、お初の足首を取って自分の喉に当てます。それが、お初だけに伝わる返事です。</p>
+        <p><a href="https://www.youtube.com/watch?v=3qxJ-wG4mVc&amp;t=1056s">気良歌舞伎の舞台で「足の会話」を観る（第二幕・天満屋の場、17分36秒から）</a><br>令和8年9月26日、気良座での上演より。</p>` : ""}
       </section>` : ""}
 
       ${videoGuideHTML}
@@ -224,7 +233,7 @@ export function enmokuDetailSSR({ id, data, catalogEntry, relatedColumns = [], g
   `;
 
   return pageShell({
-    title: `${title} ${t("enmoku.title_suffix", lang)}`,
+    title: isSonezaki ? sonezakiTitle : `${title} ${t("enmoku.title_suffix", lang)}`,
     subtitle: t("enmoku.play_guide", lang),
     bodyHTML,
     activeNav: "navi",
