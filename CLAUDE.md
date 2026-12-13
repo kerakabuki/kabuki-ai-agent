@@ -40,6 +40,7 @@ This repo is **not only the Workers** — it also holds the operator's kabuki re
 |---|---|
 | デプロイ | `/deploy`（対象自動判定 → 型チェック → デプロイ → 報告まで一括） |
 | note記事を書く | `/note-article {演目ID}` |
+| note原稿の点検と貼り付け用HTML | `node scripts/note/prepare.mjs <原稿.md>`（✖があれば止まる。無ければHTMLをクリップボードへ → noteで Ctrl+V） |
 | コラムをKABUKI PLUS+に載せる | `/import-column` |
 
 メインセッションは設計・判断・統括に徹し、作業は役割別サブエージェント（`.claude/agents/`）に委譲する:
