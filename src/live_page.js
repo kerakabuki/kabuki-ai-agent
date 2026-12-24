@@ -86,18 +86,47 @@ export async function livePageHTML(env, { lang = "ja" } = {}) {
         featuredHTML = buildFeaturedHTML(featured, lang);
 
         // Event JSON-LD（公演スケジュール構造化データ）
+        const THEATER_ADDRESSES = {
+          "歌舞伎座": { streetAddress: "銀座4-12-15", addressLocality: "中央区", addressRegion: "東京都", postalCode: "104-0061" },
+          "新橋演舞場": { streetAddress: "銀座6-18-2", addressLocality: "中央区", addressRegion: "東京都", postalCode: "104-0061" },
+          "南座": { streetAddress: "四条大橋東詰", addressLocality: "京都市東山区", addressRegion: "京都府", postalCode: "605-0075" },
+          "大阪松竹座": { streetAddress: "道頓堀1-9-19", addressLocality: "大阪市中央区", addressRegion: "大阪府", postalCode: "542-0071" },
+          "博多座": { streetAddress: "下川端町2-1", addressLocality: "福岡市博多区", addressRegion: "福岡県", postalCode: "812-8615" },
+          "御園座": { streetAddress: "栄1-6-14", addressLocality: "名古屋市中区", addressRegion: "愛知県", postalCode: "460-8403" },
+          "浅草公会堂": { streetAddress: "浅草1-38-6", addressLocality: "台東区", addressRegion: "東京都", postalCode: "111-0032" },
+          "明治座": { streetAddress: "日本橋浜町2-31-1", addressLocality: "中央区", addressRegion: "東京都", postalCode: "103-0007" },
+        };
         const eventItems = items.filter(p => p.start_date).slice(0, 20);
         if (eventItems.length) {
           const events = eventItems.map(p => {
+            const theaterName = p.theater || "";
+            const addrEntry = Object.entries(THEATER_ADDRESSES).find(([k]) => theaterName.includes(k));
+            const address = addrEntry
+              ? { "@type": "PostalAddress", ...addrEntry[1], "addressCountry": "JP" }
+              : { "@type": "PostalAddress", "addressCountry": "JP" };
             const ev = {
               "@type": "TheaterEvent",
-              "name": p.title || p.theater || "歌舞伎公演",
+              "name": p.title || theaterName || "歌舞伎公演",
               "startDate": p.start_date,
-              "location": { "@type": "Place", "name": p.theater || "" },
+              "eventStatus": "https://schema.org/EventScheduled",
+              "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+              "image": p.image || "https://kabukiplus.com/assets/ogp/ogp_kabukiplus_top.png",
+              "location": { "@type": "Place", "name": theaterName || "日本国内劇場", "address": address },
               "description": [p.title, p.subtitle, p.period_text].filter(Boolean).join(" — "),
+              "organizer": { "@type": "Organization", "name": "松竹", "url": "https://www.kabuki-bito.jp/" },
             };
             if (p.end_date) ev.endDate = p.end_date;
-            if (p.url) ev.offers = { "@type": "Offer", "url": p.url };
+            if (p.url) {
+              const offer = {
+                "@type": "Offer",
+                "url": p.url,
+                "priceCurrency": "JPY",
+              };
+              const st = String(p.status || "");
+              if (st.includes("好評販売中")) offer.availability = "https://schema.org/InStock";
+              else if (st.includes("発売予定")) offer.availability = "https://schema.org/PreSale";
+              ev.offers = offer;
+            }
             return ev;
           });
           eventJsonLd = `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": events })}</script>`;

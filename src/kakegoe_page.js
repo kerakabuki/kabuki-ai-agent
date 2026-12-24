@@ -19,9 +19,9 @@ export function kakegoePageHTML({ lang = "ja" } = {}) {
   "歌舞伎の掛け声を動画で練習！白浪五人男「稲瀬川勢揃い」でタイミングよく掛け声と拍手を打とう。",
   "Practice kabuki kakegoe calls with video! Time your shouts and applause to Shiranami Gonin Otoko."
 )}">
-${isEn ? `<link rel="alternate" hreflang="ja" href="https://keranosuke.com/kabuki/dojo/training/kakegoe">
-<link rel="alternate" hreflang="en" href="https://keranosuke.com/en/kabuki/dojo/training/kakegoe">` : `<link rel="alternate" hreflang="ja" href="https://keranosuke.com/kabuki/dojo/training/kakegoe">
-<link rel="alternate" hreflang="en" href="https://keranosuke.com/en/kabuki/dojo/training/kakegoe">`}
+<link rel="canonical" href="https://kabukiplus.com${isEn ? "/en" : ""}/kabuki/dojo/training/kakegoe">
+<link rel="alternate" hreflang="ja" href="https://kabukiplus.com/kabuki/dojo/training/kakegoe">
+<link rel="alternate" hreflang="en" href="https://kabukiplus.com/en/kabuki/dojo/training/kakegoe">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;600;700&family=Noto+Sans+JP:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {

@@ -214,6 +214,7 @@ const ENMOKU_ALIAS = {
   yamashina: "yamashinakankyo",
   kirare: "kirareyosa",
   kirare_yosa: "kirareyosa",
+  yowanasake: "kirareyosa",
   hamamamatsuya: "hamamatsuya",
   sannin_kichisa: "sanninkichisa",
   sanninkichiza: "sanninkichisa",
@@ -939,17 +940,22 @@ ${glossaryI18nPairs.map(g => `  <url>
     if (path === "/kabuki/navi/theater") return new Response(kangekinaviPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { headers: HTML_HEADERS });
     if (path === "/kabuki/navi/manners") return new Response(mannersPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { headers: HTML_HEADERS });
     if (path === "/kabuki/navi/yurai") return new Response(yuraiPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { headers: HTML_HEADERS });
+    /* ─── 旧URLの301リダイレクト（404解消） ─── */
+    if (path === "/training/kakegoe") return new Response(null, { status: 301, headers: { "Location": `${lang === "en" ? "/en" : ""}/kabuki/dojo/training/kakegoe` } });
+    if (path === "/enmoku-select") return new Response(null, { status: 301, headers: { "Location": `${lang === "en" ? "/en" : ""}/kabuki/navi/recommend` } });
+    if (path === "/members") return new Response(null, { status: 301, headers: { "Location": "/jikabuki/gate" } });
     if (path === "/kabuki/navi/enmoku") return new Response(enmokuPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { headers: HTML_HEADERS });
     /* ─── 演目詳細 SSR（SEO対応） ─── */
     if (path.startsWith("/kabuki/navi/enmoku/")) {
       const enmokuId = decodeURIComponent(path.replace("/kabuki/navi/enmoku/", "").split("?")[0].trim());
+      let loadFailed = false;
       if (enmokuId) {
+        const aliasKey = ENMOKU_ALIAS[enmokuId];
+        if (aliasKey && aliasKey !== enmokuId) {
+          return new Response(null, { status: 301, headers: { "Location": `${lang === "en" ? "/en" : ""}/kabuki/navi/enmoku/${encodeURIComponent(aliasKey)}` } });
+        }
         try {
           let data = await loadEnmokuJson(env, enmokuId, lang);
-          if (!data) {
-            const aliasKey = ENMOKU_ALIAS[enmokuId];
-            if (aliasKey) data = await loadEnmokuJson(env, aliasKey, lang);
-          }
           if (!data) {
             const catalog = await loadEnmokuCatalog(env);
             const entry = Array.isArray(catalog) && catalog.find(
@@ -975,10 +981,13 @@ ${glossaryI18nPairs.map(g => `  <url>
               headers: { ...HTML_HEADERS, "Cache-Control": "public, max-age=3600, s-maxage=86400" }
             });
           }
-        } catch (e) { console.error("enmoku SSR error:", String(e)); }
+        } catch (e) {
+          loadFailed = true;
+          console.error("enmoku SSR error:", String(e));
+        }
       }
-      // フォールバック: SPA版を返す
-      return new Response(enmokuPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { headers: HTML_HEADERS });
+      // 読み込み例外は 503（検索インデックス脱落防止）、存在しない演目IDはソフト404を避けるため 404
+      return new Response(enmokuPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { status: loadFailed ? 503 : 404, headers: HTML_HEADERS });
     }
     /* ─── 用語辞典 SSR（SEO対応） ─── */
     if (path.startsWith("/kabuki/navi/glossary/term/")) {

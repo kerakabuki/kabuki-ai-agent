@@ -740,7 +740,7 @@ export function yuraiPageHTML({ googleClientId = "", lang = "ja" } = {}) {
     ogDesc: isEn
       ? "Discover everyday Japanese words that originated from kabuki theater. 46 words with kabuki origins explained."
       : "「十八番」「どんでん返し」「二枚目」…普段使いの日本語、実は歌舞伎が語源だった！全" + YURAI_TERMS.length + "語を紹介。",
-    ogUrl: "https://kabukiplus.com/kabuki/navi/yurai",
-    canonicalUrl: "https://kabukiplus.com/kabuki/navi/yurai",
+    ogUrl: `https://kabukiplus.com${lp}/kabuki/navi/yurai`,
+    canonicalUrl: `https://kabukiplus.com${lp}/kabuki/navi/yurai`,
   });
 }

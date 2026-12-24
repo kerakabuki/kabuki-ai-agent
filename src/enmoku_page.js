@@ -24,7 +24,9 @@ export function enmokuDetailSSR({ id, data, catalogEntry, relatedColumns = [], g
   const displayTitle = isTaiju ? "絵本太功記十段目（太十）・尼崎閑居の場" : title;
   const customTitle = isSonezaki
     ? "曽根崎心中のあらすじ・見どころ・登場人物｜気良歌舞伎の舞台映像つき"
-    : isTaiju ? `${displayTitle} ${t("enmoku.title_suffix", lang)}` : "";
+    : isKirare
+      ? "切られ与三（与話情浮名横櫛）のあらすじ・見どころ・名台詞｜源氏店の場"
+      : isTaiju ? `${displayTitle} ${t("enmoku.title_suffix", lang)}` : "";
 
   // Verified Kera Kabuki videos for these two Japanese play guides.
   const videoGuides = {
@@ -59,7 +61,9 @@ export function enmokuDetailSSR({ id, data, catalogEntry, relatedColumns = [], g
   const descText = synopsis.replace(/\n/g, " ").slice(0, 150).trim();
   const ogDesc = isSonezaki
     ? "近松門左衛門『曽根崎心中』のあらすじと登場人物を紹介。約5分の解説動画と、気良歌舞伎が上演した天満屋の場の映像で、お初と徳兵衛の「足の会話」をたどります。"
-    : `${t("enmoku.og_desc", lang).replace("${title}", displayTitle)}${descText}…`;
+    : isKirare
+      ? "『与話情浮名横櫛（切られ与三）』のあらすじ・登場人物・名台詞「しがねえ恋の情けが仇」をわかりやすく解説。源氏店の場の見どころや気良歌舞伎の現代語訳つき舞台映像も紹介。"
+      : `${t("enmoku.og_desc", lang).replace("${title}", displayTitle)}${descText}…`;
   const pageUrl = `https://kabukiplus.com${lp}/kabuki/navi/enmoku/${encodeURIComponent(id)}`;
 
   // JSON-LD 構造化データ

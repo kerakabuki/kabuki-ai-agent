@@ -75,6 +75,17 @@ export function quizPageHTML({ lang = "ja" } = {}) {
     <div id="app">
       <div class="loading">${UI.loading}</div>
     </div>
+    <section class="quiz-about-ssr" style="margin-top:2rem;padding:1.25rem;background:var(--bg-card,#fff);border:1px solid var(--border-light,#e8e0d4);border-radius:12px;font-size:0.88rem;line-height:1.8;color:var(--text-secondary,#5a4e42);">
+      <h2 style="font-size:1rem;margin:0 0 0.5rem;color:var(--text-primary,#2c241c);">${isEn ? "About Kabuki Quiz (10 Stages)" : "歌舞伎クイズについて（全10幕・三択形式）"}</h2>
+      <p style="margin:0 0 0.5rem;">${isEn
+        ? "Test your knowledge of kabuki plays, stage terms, actor families, costumes, and theater etiquette across 10 progressive stages. Answer up to 10 questions per day, score 70% or higher to advance, and earn ranks from Apprentice up to World Heritage."
+        : "演目・歌舞伎用語・屋号・衣裳・観劇マナーまで、歌舞伎の基礎から通好みの豆知識までを三択クイズで楽しく学べます。第一幕から第十幕までの10ステージ制で、正答率70%以上を達成すると次の幕へ進み、「見習い」から「千両役者」「人間国宝」「世界遺産」へと昇進できます。"
+      }</p>
+      <p style="margin:0;">${isEn
+        ? "Missed questions can be revisited anytime in Review mode. Progress is saved automatically in your browser."
+        : "間違えた問題は復習モードでいつでも解き直せます。1日10問まで無料で挑戦でき、進捗はブラウザに自動保存されます。"
+      }</p>
+    </section>
 
     <script>
     (function(){
