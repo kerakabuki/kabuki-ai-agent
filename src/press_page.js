@@ -5,7 +5,7 @@
 // ダークテーマ、kera_official_page.js と同系統デザイン
 // =========================================================
 
-import { KERA_OGP_URL, KERA_LOGO_URL } from "./kera_brand.js";
+import { KERA_OGP_URL, KERA_LOGO_URL, KERA_ORG_ID, KERA_ALTERNATE_NAMES, KERA_SAME_AS } from "./kera_brand.js";
 
 export function pressPageHTML() {
   return `<!DOCTYPE html>
@@ -35,9 +35,10 @@ export function pressPageHTML() {
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "Organization",
+  "@type": "PerformingGroup",
+  "@id": "${KERA_ORG_ID}",
   "name": "気良歌舞伎",
-  "alternateName": ["Kera Kabuki", "KeraKabuki", "気良歌舞伎保存会"],
+  "alternateName": ${JSON.stringify(KERA_ALTERNATE_NAMES)},
   "url": "https://kabukiplus.com/kerakabuki",
   "logo": "${KERA_LOGO_URL}",
   "description": "岐阜県郡上市明宝気良の地歌舞伎団体。2005年に17年ぶりに復活し、約40名のメンバーが毎年秋に気良座で定期公演を行う。",
@@ -59,14 +60,7 @@ export function pressPageHTML() {
     "@type": "Organization",
     "name": "岐阜県地歌舞伎保存振興協議会"
   },
-  "sameAs": [
-    "https://www.instagram.com/kerakabuki_official/",
-    "https://x.com/KeraKabuki",
-    "https://www.youtube.com/@kerakabuki",
-    "https://www.facebook.com/kerakabuki/",
-    "https://note.com/kerakabuki",
-    "https://medium.com/@kerakabuki"
-  ]
+  "sameAs": ${JSON.stringify(KERA_SAME_AS)}
 }
 </script>
 <script type="application/ld+json">
@@ -77,7 +71,8 @@ export function pressPageHTML() {
   "description": "気良歌舞伎のプレスキット・団体情報・お知らせ一覧。",
   "url": "https://kabukiplus.com/kerakabuki/press",
   "publisher": {
-    "@type": "Organization",
+    "@type": "PerformingGroup",
+    "@id": "${KERA_ORG_ID}",
     "name": "気良歌舞伎"
   },
   "breadcrumb": {

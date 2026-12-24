@@ -5,7 +5,7 @@
 // フルスクロール型ダークテーマLP
 // =========================================================
 
-import { KERA_SITE_URL, KERA_OGP_URL, KERA_LOGO_URL } from "./kera_brand.js";
+import { KERA_SITE_URL, KERA_OGP_URL, KERA_LOGO_URL, KERA_ORG_ID, KERA_ALTERNATE_NAMES, KERA_SAME_AS } from "./kera_brand.js";
 import { SURVEY_2026 } from "./survey_2026.js";
 import { surveyOpen } from "./survey.js";
 
@@ -38,8 +38,9 @@ export function keraOfficialPageHTML() {
 {
   "@context": "https://schema.org",
   "@type": "PerformingGroup",
+  "@id": "${KERA_ORG_ID}",
   "name": "気良歌舞伎",
-  "alternateName": ["Kera Kabuki", "KeraKabuki"],
+  "alternateName": ${JSON.stringify(KERA_ALTERNATE_NAMES)},
   "url": "https://kabukiplus.com/kerakabuki",
   "logo": "${KERA_LOGO_URL}",
   "image": "${KERA_OGP_URL}",
@@ -52,6 +53,11 @@ export function keraOfficialPageHTML() {
     "addressRegion": "岐阜県",
     "postalCode": "501-4303",
     "addressCountry": "JP"
+  },
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "email": "kerakabuki@gmail.com",
+    "contactType": "general"
   },
   "location": {
     "@type": "PerformingArtsTheater",
@@ -69,12 +75,7 @@ export function keraOfficialPageHTML() {
     "@type": "Organization",
     "name": "岐阜県地歌舞伎保存振興協議会"
   },
-  "sameAs": [
-    "https://www.instagram.com/kerakabuki_official/",
-    "https://x.com/KeraKabuki",
-    "https://www.facebook.com/kerakabuki/",
-    "https://www.youtube.com/@kerakabuki"
-  ]
+  "sameAs": ${JSON.stringify(KERA_SAME_AS)}
 }
 </script>
 </head>
