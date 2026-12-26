@@ -326,6 +326,58 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         return null;
       }
 
+      // 客席からの大向こう。保存用の原寸画像と画面の演出で同じ筆文字を使う。
+      function drawKakegoe(text) {
+        var call = document.createElement("canvas");
+        call.width = 540;
+        call.height = 260;
+        var brush = call.getContext("2d");
+        brush.translate(290, 114);
+        brush.rotate(-12 * Math.PI / 180);
+        brush.font = "88px 'Yuji Boku', 'Shippori Mincho B1', 'Yu Mincho', serif";
+        brush.textAlign = "center";
+        brush.textBaseline = "middle";
+        brush.lineJoin = "round";
+        var fit = Math.min(1, 410 / Math.max(1, brush.measureText(text).width));
+        brush.scale(fit, 0.95 * Math.sqrt(fit));
+        brush.strokeStyle = "#170B06";
+        brush.lineWidth = 15;
+        brush.strokeText(text, 0, 0);
+        brush.strokeStyle = "#AD251A";
+        brush.lineWidth = 6;
+        brush.strokeText(text, -2, 4);
+        brush.strokeStyle = brush.fillStyle = "#FFFAEA";
+        brush.lineWidth = 2;
+        brush.strokeText(text, 0, 0);
+        brush.fillText(text, 0, 0);
+
+        // 掛け声の下だけを一時的に覆う。共有・長押し保存の対象は常に完成形。
+        var y = 204;
+        var animate = call.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (animate) {
+          var cover = call.cloneNode();
+          cover.getContext("2d").drawImage(canvas, 0, -y);
+        }
+        ctx.drawImage(call, 0, y);
+        if (!animate) return;
+
+        var wrap = canvas.parentNode;
+        [cover, call].forEach(function(layer) {
+          layer.setAttribute("aria-hidden", "true");
+          layer.style.cssText = "position:absolute;pointer-events:none;left:0;width:" + (100 * call.width / canvas.width) + "%;top:" + (100 * y / canvas.height) + "%";
+          wrap.appendChild(layer);
+        });
+        var flight = call.animate([
+          { transform: "translate(-105%, -80%) scale(.65)", opacity: 0 },
+          { transform: "translate(2%, 2%) scale(1.06)", opacity: 1, offset: .72 },
+          { transform: "none", opacity: 1 }
+        ], { delay: 700, duration: 520, easing: "cubic-bezier(.2,.7,.35,1)", fill: "both" });
+        flight.onfinish = flight.oncancel = function() {
+          cover.remove();
+          call.remove();
+        };
+      }
+
       async function drawNanoriCard(data, originalText) {
         var W = 1080, H = 1350;
         var ch = data.character || { id: "benten", name: "弁天小僧菊之助", file: "benten.png" };
@@ -335,7 +387,10 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           var sampleChars = (data.serifu || "") + (data.title || "") + (data.kakegoe || "") + (ch.name || "") + "氣良白浪五人男名乗り変換";
           if (document.fonts && document.fonts.load) {
             await Promise.race([
-              document.fonts.load("700 52px 'Shippori Mincho B1'", sampleChars),
+              Promise.all([
+                document.fonts.load("700 52px 'Shippori Mincho B1'", sampleChars),
+                document.fonts.load("88px 'Yuji Boku'", data.kakegoe || "屋！")
+              ]),
               new Promise(function(r){ setTimeout(r, 1500); })
             ]);
           }
@@ -348,6 +403,8 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         var photo = results[0];
         var sealImg = results[1];
 
+        // ローカルで続けて生成した場合は前の演出を片付ける。
+        canvas.parentNode.querySelectorAll("canvas[aria-hidden]").forEach(function(layer) { layer.remove(); });
         ctx.fillStyle = "#120E0C";
         ctx.fillRect(0, 0, W, H);
 
@@ -454,24 +511,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         }
         ctx.restore();
 
-        // 掛け声バッジ（文字幅を測ってはみ出し防止）
-        if (data.kakegoe) {
-          var badgeY = 1090;
-          var kText = "「" + data.kakegoe + "」";
-          ctx.font = "700 38px 'Shippori Mincho B1', 'Noto Serif JP', serif";
-          var measured = ctx.measureText(kText).width;
-          var badgeW = Math.min(820, Math.max(400, Math.ceil(measured + 88)));
-          ctx.fillStyle = "#A92B1E";
-          ctx.fillRect(W / 2 - badgeW / 2, badgeY - 38, badgeW, 74);
-          ctx.strokeStyle = "#D4AF37";
-          ctx.lineWidth = 3;
-          ctx.strokeRect(W / 2 - badgeW / 2, badgeY - 38, badgeW, 74);
-          ctx.fillStyle = "#FFF8EA";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(kText, W / 2, badgeY - 1);
-        }
-
+        ctx.textBaseline = "middle";
         // 元のひとこと
         ctx.fillStyle = "#C8B89A";
         ctx.font = "500 25px 'Noto Sans JP', sans-serif";
@@ -481,7 +521,8 @@ export function makerPageHTML({ lang = "ja" } = {}) {
 
         drawKeraSeal(sealImg, 152, 1138, 124);
 
-        canvas.setAttribute("aria-label", "白浪五人男 名乗り変換 配役：" + (ch.name || "") + " " + (data.serifu || "").replace(/\\n/g, " "));
+        if (data.kakegoe) drawKakegoe(data.kakegoe);
+        canvas.setAttribute("aria-label", "白浪五人男 名乗り変換 配役：" + (ch.name || "") + " " + (data.serifu || "").replace(/\\n/g, " ") + (data.kakegoe ? " 大向こう「" + data.kakegoe + "」" : ""));
       }
 
       async function renderResult(data, metaText) {
@@ -533,7 +574,6 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           "https://social-plugins.line.me/lineit/share?url=" + encodeURIComponent(shareUrl) + "&text=" + encodeURIComponent(shareText);
 
         resultEl.hidden = false;
-        resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
       var STORAGE_KEY = "kera_maker_daily_v1";
@@ -607,6 +647,8 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           await renderResult(json.result, txt);
           stopCurtain();
           applyDailyLockUI(record);
+          // 当日のカードを復元したときは、入力欄を通り過ぎないようにする。
+          resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
         } catch (e) {
           stopCurtain();
           submitBtn.disabled = false;
@@ -680,7 +722,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
     </script>
   `;
 
-  const headExtra = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700&display=swap">
+  const headExtra = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700&family=Yuji+Boku&display=swap">
   <style>
     .mk-hero { text-align: center; padding: 6px 0 14px; max-width: 560px; margin: 0 auto; }
     .mk-lead { font-size: 14px; line-height: 1.7; color: var(--text-secondary, #5A4D41); margin: 0 0 12px; }
@@ -755,7 +797,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
     .mk-curtain-msg { padding: 26px 16px 4px; font-family: 'Noto Serif JP', serif; font-size: 16px; letter-spacing: 0.08em; }
 
     .mk-result { max-width: 560px; margin: 18px auto 0; }
-    .mk-canvas-wrap { border-radius: 14px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,0.18); background: #120E0C; }
+    .mk-canvas-wrap { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,0.18); background: #120E0C; }
     #mk-canvas { width: 100%; height: auto; display: block; }
 
     .mk-comment-box {
