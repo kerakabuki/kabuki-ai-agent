@@ -55,6 +55,16 @@ export function dojoPageHTML({ googleClientId = "", lang = "ja" } = {}) {
         </div>
         <span class="dojo-card-arrow">→</span>
       </a>
+
+      <!-- 白浪五人男 名乗り変換 -->
+      <a href="${lp}/kabuki/dojo/maker" class="dojo-card dojo-maker fade-up-d4">
+        <div class="dojo-card-icon">🎭</div>
+        <div class="dojo-card-body">
+          <h3>白浪五人男 名乗り変換</h3>
+          <p>今の気分を『白浪五人男』風の名乗り台詞（七五調）に超訳します。1日1回の運だめし。</p>
+        </div>
+        <span class="dojo-card-arrow">→</span>
+      </a>
     </div>
 
     <!-- ── 学習進捗 ── -->

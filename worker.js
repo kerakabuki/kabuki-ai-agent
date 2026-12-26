@@ -147,6 +147,8 @@ import { laboEnmokuPageHTML } from "./src/labo_page.js";
 import { laboGlossaryPageHTML } from "./src/labo_glossary_page.js";
 import { laboQuizPageHTML } from "./src/labo_quiz_page.js";
 import { dojoPageHTML } from "./src/dojo_page.js";
+import { makerPageHTML } from "./src/maker_page.js";
+import { handleMakerAPI } from "./src/maker_api.js";
 import { groupMembersPageHTML } from "./src/group_members_page.js";
 import { groupInvitePageHTML } from "./src/group_invite_page.js";
 import { groupPerformancePageHTML } from "./src/group_performance_page.js";
@@ -1128,6 +1130,7 @@ ${glossaryI18nPairs.map(g => `  <url>
       }
     }
     if (path === "/kabuki/dojo") return new Response(dojoPageHTML({ googleClientId: env.GOOGLE_CLIENT_ID || "", lang }), { headers: HTML_HEADERS });
+    if (path === "/kabuki/dojo/maker") return new Response(makerPageHTML({ lang }), { headers: HTML_HEADERS });
     if (path === "/kabuki/dojo/quiz") return new Response(quizPageHTML({ lang }), { headers: HTML_HEADERS });
     if (path === "/kabuki/dojo/training") return new Response(null, { status: 301, headers: { "Location": "/kabuki/dojo" } });
     if (path === "/kabuki/dojo/training/kakegoe") return new Response(kakegoePageHTML({ lang }), { headers: HTML_HEADERS });
@@ -1615,6 +1618,13 @@ ${glossaryI18nPairs.map(g => `  <url>
       } catch (e) {
         return corsResponse(request, jsonResponse({ error: "Server error" }, 500));
       }
+    }
+
+    /* =====================================================
+       0.4) AI歌舞伎メーカー API（名台詞変換・屋号と番付）
+    ===================================================== */
+    if (path === "/api/maker" && request.method === "POST") {
+      return handleMakerAPI(request, env);
     }
 
     /* =====================================================
