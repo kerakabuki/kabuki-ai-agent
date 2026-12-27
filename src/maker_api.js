@@ -140,7 +140,7 @@ async function incrementLimits(env, ip, state, charId) {
       charKey ? env.CHAT_HISTORY.get(charKey) : Promise.resolve(null),
     ]);
     const nextDaily = (state.dailyCount || 0) + 1;
-    const nextTotal = Number(totalRaw || 0) + 1;
+    const nextTotal = Math.max(Number(totalRaw || 0) + 1, nextDaily);
     const nextChar = Number(charRaw || 0) + 1;
 
     const puts = [
@@ -176,8 +176,8 @@ export async function handleMakerStatsAPI(env) {
       env.CHAT_HISTORY.get(`maker_daily:${day}`),
       ...charIds.map(id => env.CHAT_HISTORY.get(`maker_char:${id}`)),
     ]);
-    const total = Number(values[0] || 0);
     const today = Number(values[1] || 0);
+    const total = Math.max(Number(values[0] || 0), today);
     const characters = {};
     charIds.forEach((id, i) => {
       characters[id] = Number(values[2 + i] || 0);
