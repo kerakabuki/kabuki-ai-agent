@@ -307,6 +307,111 @@ function sanitizeResult(raw, charInfo) {
   };
 }
 
+const ARCHIVE_KEY = "maker_archive_v1";
+const ARCHIVE_MAX = 30;
+const NG_NICK_RE = /https?:\/\/|www\.|<|>|@|死ね|殺す|バカ|アホ|クソ|ちんこ|まんこ|セックス|fuck|shit/i;
+
+async function signArchiveData(env, obj) {
+  const secret = env.GEMINI_API_KEY || "kera-maker-local-secret";
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const canonical = JSON.stringify([obj.id, obj.charId, obj.title, obj.serifu, obj.kakegoe]);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(canonical));
+  return Array.from(new Uint8Array(sigBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sanitizeNickname(raw) {
+  const s = String(raw || "")
+    .replace(/[\r\n\t<>'"`&]/g, "")
+    .trim()
+    .slice(0, 10);
+  if (!s || NG_NICK_RE.test(s)) return "名無しの江戸っ子";
+  return s;
+}
+
+export async function handleMakerArchiveGet(env) {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  };
+  if (!env.CHAT_HISTORY) {
+    return new Response(JSON.stringify({ ok: true, items: [] }), { status: 200, headers });
+  }
+  try {
+    const raw = await env.CHAT_HISTORY.get(ARCHIVE_KEY);
+    const items = raw ? JSON.parse(raw) : [];
+    return new Response(
+      JSON.stringify({ ok: true, items: Array.isArray(items) ? items : [] }),
+      { status: 200, headers }
+    );
+  } catch (e) {
+    console.error("maker archive get error:", String(e));
+    return new Response(JSON.stringify({ ok: true, items: [] }), { status: 200, headers });
+  }
+}
+
+export async function handleMakerArchivePost(request, env) {
+  const headers = { "Content-Type": "application/json; charset=utf-8" };
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "リクエストの形式が正しくありません。" }), { status: 400, headers });
+  }
+
+  const token = payload?.archiveToken;
+  if (!token || typeof token !== "object" || !token.id || !token.sig) {
+    return new Response(JSON.stringify({ error: "掲載用のデータが見つかりません。" }), { status: 400, headers });
+  }
+
+  const expectedSig = await signArchiveData(env, token);
+  if (token.sig !== expectedSig) {
+    return new Response(JSON.stringify({ error: "名乗りデータの検証に失敗しました。" }), { status: 403, headers });
+  }
+
+  const charInfo = SHIRANAMI_CHARS.find(c => c.id === token.charId) || SHIRANAMI_CHARS[0];
+  const nickname = sanitizeNickname(payload.nickname);
+  const nowJst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const createdAt = `${nowJst.getUTCMonth() + 1}/${nowJst.getUTCDate()} ${String(nowJst.getUTCHours()).padStart(2, "0")}:${String(nowJst.getUTCMinutes()).padStart(2, "0")}`;
+
+  const entry = {
+    id: String(token.id).slice(0, 32),
+    nickname,
+    charId: charInfo.id,
+    charName: charInfo.shortName,
+    charFile: charInfo.file,
+    title: String(token.title || "").slice(0, 18),
+    serifu: String(token.serifu || "").slice(0, 120),
+    kakegoe: String(token.kakegoe || "").slice(0, 12),
+    createdAt,
+  };
+
+  if (!env.CHAT_HISTORY) {
+    return new Response(JSON.stringify({ ok: true, item: entry, items: [entry] }), { status: 200, headers });
+  }
+
+  try {
+    const raw = await env.CHAT_HISTORY.get(ARCHIVE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const safeList = Array.isArray(list) ? list : [];
+    if (safeList.some(x => x && x.id === entry.id)) {
+      return new Response(JSON.stringify({ ok: true, already: true, item: entry, items: safeList }), { status: 200, headers });
+    }
+    const nextList = [entry, ...safeList].slice(0, ARCHIVE_MAX);
+    await env.CHAT_HISTORY.put(ARCHIVE_KEY, JSON.stringify(nextList));
+    return new Response(JSON.stringify({ ok: true, item: entry, items: nextList }), { status: 200, headers });
+  } catch (e) {
+    console.error("maker archive post error:", String(e));
+    return new Response(JSON.stringify({ error: "名乗り帳への保存に失敗しました。" }), { status: 500, headers });
+  }
+}
+
 export async function handleMakerAPI(request, env) {
   const headers = { "Content-Type": "application/json; charset=utf-8" };
   let payload;
@@ -341,12 +446,27 @@ export async function handleMakerAPI(request, env) {
   // 生成成功後のみカウントを加算（日別・IP別・累計・キャラ別）
   const stats = await incrementLimits(env, ip, limitState, charInfo.id);
 
+  // 任意アーカイブ掲載用の署名付きトークンを生成（改ざん防止・KV書き込み不要）
+  const draftId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const tokenBase = {
+    id: draftId,
+    charId: charInfo.id,
+    title: cleanResult.title,
+    serifu: cleanResult.serifu,
+    kakegoe: cleanResult.kakegoe,
+  };
+  const archiveToken = {
+    ...tokenBase,
+    sig: await signArchiveData(env, tokenBase),
+  };
+
   return new Response(
     JSON.stringify({
       ok: true,
       mode: "serifu",
       model: MAKER_MODEL,
       stats,
+      archiveToken,
       result: {
         ...cleanResult,
         character: {

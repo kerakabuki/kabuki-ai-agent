@@ -74,6 +74,17 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         <button type="button" class="mk-share-btn mk-share-copy" id="mk-btn-copy">投稿文をコピー（インスタ・FB用）</button>
       </div>
 
+      <!-- 任意掲載: みんなの名乗り帳へ投稿 -->
+      <div class="mk-archive-post" id="mk-archive-post" hidden>
+        <div class="mk-archive-post-head">📜 この名乗りを「みんなの名乗り帳」に残す（任意）</div>
+        <p class="mk-archive-post-note">元の入力文は公開されず、ニックネームと完成した名乗りだけが載ります。</p>
+        <div class="mk-archive-form">
+          <input type="text" id="mk-nick-input" class="mk-nick-input" maxlength="10" placeholder="ニックネーム（任意・10字まで）">
+          <button type="button" class="mk-archive-btn" id="mk-btn-archive">名乗り帳に載せる</button>
+        </div>
+        <div class="mk-archive-msg" id="mk-archive-msg" aria-live="polite"></div>
+      </div>
+
       <div class="mk-video-card" id="mk-video-card">
         <div class="mk-video-head" id="mk-video-head">本物の名乗りを観る（気良歌舞伎の舞台）</div>
         <a href="#" target="_blank" rel="noopener" class="mk-video-thumb-link" id="mk-video-thumb-link">
@@ -87,6 +98,13 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           <a href="/kabuki/dojo/training/serifu" class="mk-video-sublink" id="mk-serifu-link">台詞稽古に挑戦</a>
         </div>
       </div>
+    </section>
+
+    <!-- みんなの名乗り帳（アーカイブ一覧） -->
+    <section class="mk-archive-sec" id="mk-archive-sec" hidden>
+      <h3 class="mk-archive-title">📜 みんなの名乗り帳</h3>
+      <p class="mk-archive-sub">これまでに投稿された名乗りコレクション</p>
+      <div class="mk-archive-list" id="mk-archive-list"></div>
     </section>
 
     <section class="mk-foot-note">
@@ -128,6 +146,8 @@ export function makerPageHTML({ lang = "ja" } = {}) {
       var ctx = canvas.getContext("2d");
       var curtainTimer = null;
       var lastShareMeta = { text: "", url: "", file: "shiranami-nanori.png" };
+      var currentArchiveToken = null;
+      var currentArchived = false;
 
       function updateCounter() {
         counterEl.textContent = inputEl.value.length + " / 60";
@@ -233,6 +253,65 @@ export function makerPageHTML({ lang = "ja" } = {}) {
       }
       fetch("/api/maker/stats").then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
         if (j && j.ok) renderUsageStats(j);
+      }).catch(function(){});
+
+      function renderArchiveList(items) {
+        var sec = document.getElementById("mk-archive-sec");
+        var list = document.getElementById("mk-archive-list");
+        if (!sec || !list) return;
+        if (!Array.isArray(items) || items.length === 0) {
+          sec.hidden = true;
+          return;
+        }
+        sec.hidden = false;
+        list.innerHTML = "";
+        items.forEach(function(item){
+          var card = document.createElement("article");
+          card.className = "mk-arch-card";
+
+          var head = document.createElement("div");
+          head.className = "mk-arch-head";
+
+          var img = document.createElement("img");
+          img.className = "mk-arch-avatar";
+          img.width = 40;
+          img.height = 40;
+          img.alt = item.charName || "";
+          img.src = charImgUrl(item.charFile || "benten.png");
+          head.appendChild(img);
+
+          var meta = document.createElement("div");
+          meta.className = "mk-arch-meta";
+          var nick = document.createElement("div");
+          nick.className = "mk-arch-nick";
+          nick.textContent = (item.nickname || "名無しの江戸っ子") + "（" + (item.charName || "") + "）";
+          var sub = document.createElement("div");
+          sub.className = "mk-arch-date";
+          sub.textContent = (item.title || "") + (item.createdAt ? " ・ " + item.createdAt : "");
+          meta.appendChild(nick);
+          meta.appendChild(sub);
+          head.appendChild(meta);
+
+          var body = document.createElement("p");
+          body.className = "mk-arch-serifu";
+          body.textContent = item.serifu || "";
+
+          var foot = document.createElement("div");
+          foot.className = "mk-arch-foot";
+          var badge = document.createElement("span");
+          badge.className = "mk-arch-kakegoe";
+          badge.textContent = "「" + (item.kakegoe || "気良屋！") + "」";
+          foot.appendChild(badge);
+
+          card.appendChild(head);
+          card.appendChild(body);
+          card.appendChild(foot);
+          list.appendChild(card);
+        });
+      }
+
+      fetch("/api/maker/archive").then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if (j && j.ok) renderArchiveList(j.items);
       }).catch(function(){});
 
       function startCurtain() {
@@ -653,9 +732,10 @@ export function makerPageHTML({ lang = "ja" } = {}) {
             statusEl.textContent = json.error || "生成に失敗しました。";
             return;
           }
-          var record = { day: todayJST(), result: json.result, metaText: txt };
+          var record = { day: todayJST(), result: json.result, metaText: txt, archiveToken: json.archiveToken || null, archived: false };
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(record)); } catch (e) {}
           if (json.stats) renderUsageStats(json.stats);
+          setupArchiveBox(record.archiveToken, false);
           await renderResult(json.result, txt);
           stopCurtain();
           applyDailyLockUI(record);
@@ -725,8 +805,74 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         }
       });
 
+      // 名乗り帳への任意掲載処理
+      var archBox = document.getElementById("mk-archive-post");
+      var archNickEl = document.getElementById("mk-nick-input");
+      var archBtn = document.getElementById("mk-btn-archive");
+      var archMsg = document.getElementById("mk-archive-msg");
+
+      function setupArchiveBox(token, alreadyArchived) {
+        currentArchiveToken = token || null;
+        currentArchived = !!alreadyArchived;
+        if (!archBox) return;
+        if (!currentArchiveToken) {
+          archBox.hidden = true;
+          return;
+        }
+        archBox.hidden = false;
+        if (currentArchived) {
+          archBtn.disabled = true;
+          archNickEl.disabled = true;
+          archBtn.textContent = "掲載済み";
+          archMsg.textContent = "みんなの名乗り帳に載せました！";
+        } else {
+          archBtn.disabled = false;
+          archNickEl.disabled = false;
+          archBtn.textContent = "名乗り帳に載せる";
+          archMsg.textContent = "";
+        }
+      }
+
+      if (archBtn) {
+        archBtn.addEventListener("click", async function(){
+          if (!currentArchiveToken || currentArchived) return;
+          archBtn.disabled = true;
+          archMsg.textContent = "名乗り帳に記しております…";
+          try {
+            var res = await fetch("/api/maker/archive", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                archiveToken: currentArchiveToken,
+                nickname: archNickEl.value.trim()
+              })
+            });
+            var json = await res.json();
+            if (!res.ok || !json.ok) {
+              archBtn.disabled = false;
+              archMsg.textContent = json.error || "掲載に失敗しました。";
+              return;
+            }
+            currentArchived = true;
+            archNickEl.disabled = true;
+            archBtn.textContent = "掲載済み";
+            archMsg.textContent = "みんなの名乗り帳に載せました！";
+            if (Array.isArray(json.items)) renderArchiveList(json.items);
+            var saved = getTodaySaved();
+            if (saved) {
+              saved.archived = true;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (e) {}
+            }
+          } catch (e) {
+            archBtn.disabled = false;
+            archMsg.textContent = "通信エラーが発生しました。";
+          }
+        });
+      }
+
       var initialSaved = getTodaySaved();
       if (initialSaved) {
+        setupArchiveBox(initialSaved.archiveToken, initialSaved.archived);
         renderResult(initialSaved.result, initialSaved.metaText);
         applyDailyLockUI(initialSaved);
       }
@@ -869,6 +1015,55 @@ export function makerPageHTML({ lang = "ja" } = {}) {
       display: inline-block; padding: 9px 14px; border-radius: 8px;
       border: 1.5px solid var(--accent-3, #6B9E78); background: #fff; color: var(--accent-3, #6B9E78);
       text-decoration: none; font-size: 13px; font-weight: 700;
+    }
+
+    .mk-archive-post {
+      margin-top: 16px; padding: 14px; border-radius: var(--radius-md, 12px);
+      background: var(--bg-card, #fff); border: 1px solid var(--border-medium, #DDD5C8);
+    }
+    .mk-archive-post-head { font-size: 13px; font-weight: 700; color: var(--text-primary, #3D3127); margin-bottom: 4px; }
+    .mk-archive-post-note { font-size: 11px; color: var(--text-tertiary, #8C8175); margin: 0 0 10px; }
+    .mk-archive-form { display: flex; gap: 8px; }
+    .mk-nick-input {
+      flex: 1; min-width: 0; padding: 10px 12px; border-radius: 8px;
+      border: 1.5px solid var(--border-medium, #DDD5C8); font-size: 16px; font-family: inherit;
+      background: #fff; color: var(--text-primary, #3D3127);
+    }
+    .mk-archive-btn {
+      flex-shrink: 0; padding: 10px 14px; border-radius: 8px; border: none;
+      background: var(--gold-dark, #A8873A); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .mk-archive-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .mk-archive-msg { font-size: 12px; color: var(--accent-3, #6B9E78); font-weight: 600; margin-top: 8px; min-height: 16px; }
+
+    .mk-archive-sec { max-width: 560px; margin: 28px auto 0; }
+    .mk-archive-title {
+      font-family: 'Noto Serif JP', serif; font-size: 18px; margin: 0 0 4px;
+      color: var(--text-primary, #3D3127); text-align: center;
+    }
+    .mk-archive-sub { font-size: 12px; color: var(--text-tertiary, #8C8175); text-align: center; margin: 0 0 14px; }
+    .mk-archive-list { display: flex; flex-direction: column; gap: 10px; }
+    .mk-arch-card {
+      background: var(--bg-card, #fff); border: 1px solid var(--border-light, #EDE7DD);
+      border-radius: var(--radius-md, 12px); padding: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    }
+    .mk-arch-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .mk-arch-avatar {
+      width: 40px; height: 40px; border-radius: 50%; object-fit: cover; object-position: 35% 18%;
+      border: 2px solid var(--gold, #C5A255); flex-shrink: 0; background: #1a1410;
+    }
+    .mk-arch-meta { min-width: 0; flex: 1; }
+    .mk-arch-nick { font-size: 13px; font-weight: 700; color: var(--text-primary, #3D3127); }
+    .mk-arch-date { font-size: 11px; color: var(--text-tertiary, #8C8175); }
+    .mk-arch-serifu {
+      margin: 0 0 8px; font-family: 'Noto Serif JP', serif; font-size: 14px; line-height: 1.7;
+      white-space: pre-line; color: var(--text-primary, #3D3127);
+      padding: 10px 12px; border-radius: 8px; background: var(--bg-subtle, #F3EDE4);
+    }
+    .mk-arch-foot { display: flex; justify-content: flex-end; }
+    .mk-arch-kakegoe {
+      font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+      background: #A92B1E; color: #FFF8EA;
     }
 
     .mk-foot-note { text-align: center; font-size: 12px; color: var(--text-tertiary, #8C8175); margin: 24px 0 84px; line-height: 1.8; }

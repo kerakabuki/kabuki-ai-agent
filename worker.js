@@ -148,7 +148,7 @@ import { laboGlossaryPageHTML } from "./src/labo_glossary_page.js";
 import { laboQuizPageHTML } from "./src/labo_quiz_page.js";
 import { dojoPageHTML } from "./src/dojo_page.js";
 import { makerPageHTML } from "./src/maker_page.js";
-import { handleMakerAPI, handleMakerStatsAPI } from "./src/maker_api.js";
+import { handleMakerAPI, handleMakerStatsAPI, handleMakerArchiveGet, handleMakerArchivePost } from "./src/maker_api.js";
 import { groupMembersPageHTML } from "./src/group_members_page.js";
 import { groupInvitePageHTML } from "./src/group_invite_page.js";
 import { groupPerformancePageHTML } from "./src/group_performance_page.js";
@@ -1621,13 +1621,19 @@ ${glossaryI18nPairs.map(g => `  <url>
     }
 
     /* =====================================================
-       0.4) AI歌舞伎メーカー API（名台詞変換・利用回数集計）
+       0.4) AI歌舞伎メーカー API（名台詞変換・利用回数集計・名乗り帳）
     ===================================================== */
     if (path === "/api/maker" && request.method === "POST") {
       return handleMakerAPI(request, env);
     }
     if (path === "/api/maker/stats" && request.method === "GET") {
       return handleMakerStatsAPI(env);
+    }
+    if (path === "/api/maker/archive" && request.method === "GET") {
+      return handleMakerArchiveGet(env);
+    }
+    if (path === "/api/maker/archive" && request.method === "POST") {
+      return handleMakerArchivePost(request, env);
     }
 
     /* =====================================================
