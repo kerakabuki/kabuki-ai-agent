@@ -722,7 +722,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           var res = await fetch("/api/maker", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "serifu", text: txt })
+            body: JSON.stringify({ mode: "serifu", text: txt, excludeIds: getCollected() })
           });
           var json = await res.json();
           if (!res.ok || !json.ok) {

@@ -80,9 +80,13 @@ export const SHIRANAMI_CHARS = [
   },
 ];
 
-function pickRandomCharacter() {
-  const idx = Math.floor(Math.random() * SHIRANAMI_CHARS.length);
-  return SHIRANAMI_CHARS[idx];
+function pickRandomCharacter(excludeIds = []) {
+  const excluded = new Set(Array.isArray(excludeIds) ? excludeIds.map(String) : []);
+  const candidates = SHIRANAMI_CHARS.filter(c => !excluded.has(c.id));
+  const pool = candidates.length > 0 ? candidates : SHIRANAMI_CHARS;
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return pool[buf[0] % pool.length];
 }
 
 function jstDateStr() {
@@ -432,7 +436,8 @@ export async function handleMakerAPI(request, env) {
     return new Response(JSON.stringify({ error: limitState.error }), { status: limitState.status, headers });
   }
 
-  const charInfo = pickRandomCharacter();
+  const excludeIds = Array.isArray(payload?.excludeIds) ? payload.excludeIds : [];
+  const charInfo = pickRandomCharacter(excludeIds);
   const promptPair = buildNanoriPrompt(text, charInfo);
   const rawResult = await callGeminiMaker(env, promptPair.systemPrompt, promptPair.userPrompt);
   const cleanResult = sanitizeResult(rawResult, charInfo);
