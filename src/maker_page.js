@@ -64,12 +64,12 @@ export function makerPageHTML({ lang = "ja" } = {}) {
       </div>
 
       <div class="mk-share-grid">
-        <button type="button" class="mk-share-btn mk-share-primary" id="mk-btn-share">画像でシェア（インスタ・FB・X・LINE）</button>
-        <p class="mk-share-hint">※スマホはここからInstagram・Facebookへ画像を直接送れます（PCは画像を保存）</p>
+        <button type="button" class="mk-share-btn mk-share-primary" id="mk-btn-share">画像でシェア（LINE・インスタ・FB・X）</button>
+        <p class="mk-share-hint">※画像ごとLINE・インスタ・FBへ送るには上のボタン（スマホ）を使ってください（PCは画像保存）</p>
         <div class="mk-share-subrow">
           <a href="#" target="_blank" rel="noopener" class="mk-share-btn mk-share-x" id="mk-btn-x">Xでポスト</a>
           <a href="#" target="_blank" rel="noopener" class="mk-share-btn mk-share-fb" id="mk-btn-fb">Facebook</a>
-          <a href="#" target="_blank" rel="noopener" class="mk-share-btn mk-share-line" id="mk-btn-line">LINE</a>
+          <a href="#" target="_blank" rel="noopener" class="mk-share-btn mk-share-line" id="mk-btn-line">LINE（URL）</a>
         </div>
         <button type="button" class="mk-share-btn mk-share-copy" id="mk-btn-copy">投稿文をコピー（インスタ・FB用）</button>
       </div>
