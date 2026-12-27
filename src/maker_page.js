@@ -21,6 +21,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         <div class="mk-cast-dot" data-cid="nango"><img alt="南郷力丸" width="44" height="44"><span>南郷力丸</span></div>
       </div>
       <div class="mk-collect-bar" id="mk-collect-bar" hidden></div>
+      <div class="mk-usage-bar" id="mk-usage-bar" hidden></div>
     </section>
 
     <section class="mk-panel fade-up-d1">
@@ -223,6 +224,16 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           : "白浪五人男コンプリートまであと " + remain + " 人（" + arr.length + "/5）";
       }
       renderCollected();
+
+      function renderUsageStats(stats) {
+        var bar = document.getElementById("mk-usage-bar");
+        if (!bar || !stats || !stats.total || stats.total <= 0) return;
+        bar.hidden = false;
+        bar.textContent = "これまで " + Number(stats.total).toLocaleString("ja-JP") + " 幕の名乗りが誕生（本日 " + Number(stats.today || 0).toLocaleString("ja-JP") + " 幕）";
+      }
+      fetch("/api/maker/stats").then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if (j && j.ok) renderUsageStats(j);
+      }).catch(function(){});
 
       function startCurtain() {
         var msgs = ["チョン、チョン…", "配役を決めております…", "名乗りの稽古中…"];
@@ -644,6 +655,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           }
           var record = { day: todayJST(), result: json.result, metaText: txt };
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(record)); } catch (e) {}
+          if (json.stats) renderUsageStats(json.stats);
           await renderResult(json.result, txt);
           stopCurtain();
           applyDailyLockUI(record);
@@ -744,6 +756,9 @@ export function makerPageHTML({ lang = "ja" } = {}) {
       display: inline-block; margin-top: 10px; padding: 4px 12px; border-radius: 999px;
       background: var(--gold-soft, #F5EDD8); color: var(--text-primary, #3D3127);
       font-size: 12px; font-weight: 700;
+    }
+    .mk-usage-bar {
+      margin-top: 6px; font-size: 12px; color: var(--text-tertiary, #8C8175);
     }
 
     .mk-panel { max-width: 560px; margin: 0 auto; }

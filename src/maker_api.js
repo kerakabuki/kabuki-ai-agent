@@ -20,6 +20,7 @@ export const SHIRANAMI_CHARS = [
     file: "dayemon.png",
     trait: "五人男の頭領。貫禄たっぷり・どっしり・大物感",
     originalQuote: "問われて名乗るもおこがましいが",
+    openingPrefix: "問われて名乗るも",
     videoId: "JsXKbp5oUBo",
     videoTitle: "白浪五人男「日本駄右衛門」の名乗り（稲瀬川勢揃い）",
     videoUrl: "https://youtu.be/JsXKbp5oUBo",
@@ -32,6 +33,7 @@ export const SHIRANAMI_CHARS = [
     file: "benten.png",
     trait: "粋で色気があり、開き直りや毒舌が冴える",
     originalQuote: "さて、その次ぎは江ノ島の",
+    openingPrefix: "さてその次は",
     videoId: "mN1FqZXeLjM",
     videoTitle: "白浪五人男「弁天小僧」の名乗り（稲瀬川勢揃い）",
     videoUrl: "https://youtu.be/mN1FqZXeLjM",
@@ -44,6 +46,7 @@ export const SHIRANAMI_CHARS = [
     file: "tadanobu.png",
     trait: "クールで切れ者、スマートな仕事人肌",
     originalQuote: "続いて後に控えしは",
+    openingPrefix: "続いて後に",
     videoId: "RGaNSktrUSE",
     videoTitle: "白浪五人男「忠信利平」の名乗り（稲瀬川勢揃い）",
     videoUrl: "https://youtu.be/RGaNSktrUSE",
@@ -56,6 +59,7 @@ export const SHIRANAMI_CHARS = [
     file: "akaboshi.png",
     trait: "美形で繊細、切なさやロマンを帯びた語り口",
     originalQuote: "またその次に列なるは",
+    openingPrefix: "またその次に",
     videoId: "okvHgcAI2UM",
     videoTitle: "白浪五人男「赤星十三郎」の名乗り（稲瀬川勢揃い）",
     videoUrl: "https://youtu.be/okvHgcAI2UM",
@@ -68,6 +72,7 @@ export const SHIRANAMI_CHARS = [
     file: "nango.png",
     trait: "豪快で勢いがあり、男気とユーモアあふれる語り口",
     originalQuote: "さてどんじりに控えしは",
+    openingPrefix: "さてどんじりに",
     videoId: "JpL3ost8nU8",
     videoTitle: "白浪五人男「南郷力丸」の名乗り（稲瀬川勢揃い）",
     videoUrl: "https://youtu.be/JpL3ost8nU8",
@@ -123,17 +128,70 @@ async function checkLimits(env, ip) {
   }
 }
 
-async function incrementLimits(env, ip, state) {
-  if (!env.CHAT_HISTORY || !state) return;
+async function incrementLimits(env, ip, state, charId) {
+  if (!env.CHAT_HISTORY || !state) return { total: 0, today: 0 };
   const dailyKey = `maker_daily:${state.day}`;
   const ipKey = `maker_ip_daily:${ip}:${state.day}`;
+  const totalKey = "maker_total";
+  const charKey = charId ? `maker_char:${charId}` : null;
   try {
-    await Promise.all([
-      env.CHAT_HISTORY.put(dailyKey, String((state.dailyCount || 0) + 1), { expirationTtl: 172800 }),
-      env.CHAT_HISTORY.put(ipKey, String((state.ipCount || 0) + 1), { expirationTtl: 172800 }),
+    const [totalRaw, charRaw] = await Promise.all([
+      env.CHAT_HISTORY.get(totalKey),
+      charKey ? env.CHAT_HISTORY.get(charKey) : Promise.resolve(null),
     ]);
+    const nextDaily = (state.dailyCount || 0) + 1;
+    const nextTotal = Number(totalRaw || 0) + 1;
+    const nextChar = Number(charRaw || 0) + 1;
+
+    const puts = [
+      env.CHAT_HISTORY.put(dailyKey, String(nextDaily), { expirationTtl: 2592000 }),
+      env.CHAT_HISTORY.put(ipKey, String((state.ipCount || 0) + 1), { expirationTtl: 172800 }),
+      env.CHAT_HISTORY.put(totalKey, String(nextTotal)),
+    ];
+    if (charKey) puts.push(env.CHAT_HISTORY.put(charKey, String(nextChar)));
+    await Promise.all(puts);
+    return { total: nextTotal, today: nextDaily };
   } catch (e) {
     console.error("maker rate limit increment error:", String(e));
+    return { total: 0, today: 0 };
+  }
+}
+
+export async function handleMakerStatsAPI(env) {
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  };
+  const day = jstDateStr();
+  if (!env.CHAT_HISTORY) {
+    return new Response(
+      JSON.stringify({ ok: true, day, total: 0, today: 0, characters: {} }),
+      { status: 200, headers }
+    );
+  }
+  try {
+    const charIds = SHIRANAMI_CHARS.map(c => c.id);
+    const values = await Promise.all([
+      env.CHAT_HISTORY.get("maker_total"),
+      env.CHAT_HISTORY.get(`maker_daily:${day}`),
+      ...charIds.map(id => env.CHAT_HISTORY.get(`maker_char:${id}`)),
+    ]);
+    const total = Number(values[0] || 0);
+    const today = Number(values[1] || 0);
+    const characters = {};
+    charIds.forEach((id, i) => {
+      characters[id] = Number(values[2 + i] || 0);
+    });
+    return new Response(
+      JSON.stringify({ ok: true, day, total, today, characters }),
+      { status: 200, headers }
+    );
+  } catch (e) {
+    console.error("maker stats error:", String(e));
+    return new Response(
+      JSON.stringify({ ok: false, error: "集計の取得に失敗しました。" }),
+      { status: 500, headers }
+    );
   }
 }
 
@@ -144,17 +202,19 @@ function buildNanoriPrompt(inputText, charInfo) {
 今回の配役:
 - 役名: ${charInfo.name}
 - キャラクター性: ${charInfo.trait}
-- 元ネタの名乗り冒頭: 「${charInfo.originalQuote}」
+- 1行目の上の句（固定）: 「${charInfo.openingPrefix}」
 
 ルール:
 1. ${charInfo.name}らしい口調と勢いで、河竹黙阿弥の『白浪五人男』風の粋な江戸っ子調にする。漢字とひらがなを程よく混ぜ、縦書きポスターで映える表記にする（すべてひらがなにはしない）。
-2. セリフは必ず「七五調（上の句7音＋半角スペース＋下の句5音）」を3〜4行で組む。思考時にひらがなで1音ずつ数え、各行を厳密に「7音 5音」（最大でも前後1音まで）に揃える。最後の1行は決め台詞としてビシッと締める。意味の通らない造語は作らない。
-   リズムの例（ラーメンのお題）:
-   夜更けの腹に 鳴る太鼓
+2. セリフは全4行で組む。
+   - **1行目**: 必ず「${charInfo.openingPrefix} （下の句5音）」の形にする。上の句「${charInfo.openingPrefix}」を一言一句変えず、半角スペースのあとに、お題につながる5音の下の句を続けること。
+   - **2行目〜4行目**: 1行目から自然に意味が繋がるように、必ず「七五調（上の句7音＋半角スペース＋下の句5音）」で組む。思考時にひらがなで1音ずつ数え、各行を厳密に「7音 5音」（最大でも前後1音まで）に揃える。最後の4行目は決め台詞としてビシッと締める。意味の通らない造語は作らない。
+   例（南郷力丸・ラーメンのお題）:
+   さてどんじりに 腹が減り
+   夜更けの街に 鳴る太鼓
    湯気たつ丼 抗えぬ
-   罪深き味 箸すすむ
    名乗るは深夜の 麺盗人
-   ※この例をそのまま流用せず、必ず入力に合わせて新しく作ること。出力に音数の数字や括弧（7）などは絶対に書かないこと。
+   ※この例の下の句や2〜4行目を流用せず、必ず入力に合わせて新しく作ること。出力に音数の数字や括弧（7）などは絶対に書かないこと。
 3. 行と行は改行（\\n）で区切る。
 4. 掛け声（kakegoe）は「〇〇屋！」の形で、内容にかけた粋で面白いオリジナル屋号を1つ作る（実在の大歌舞伎の有名な屋号は避け、10文字以内）。
 5. comment は気良歌舞伎のAI案内役「けらのすけ」（一人称は「けらのすけ」、語尾は「〜だよ」「〜だね」「〜かな」の親しみやすい口調）として、やさしいツッコミを45文字以内で書く。
@@ -213,7 +273,7 @@ export async function callGeminiMaker(env, systemPrompt, userPrompt) {
   }
 }
 
-function sanitizeResult(raw) {
+function sanitizeResult(raw, charInfo) {
   if (!raw || typeof raw !== "object") return null;
   const serifu = String(raw.serifu || "")
     .replace(/[（(]\s*\d+\s*[）)]/g, "")
@@ -221,6 +281,20 @@ function sanitizeResult(raw) {
     .trim();
   const lines = serifu.split(/\n+/).map(s => s.trim()).filter(Boolean);
   if (lines.length < 2) return null;
+
+  // 1行目の上の句が各キャラの冒頭と一致するよう正規化
+  if (charInfo?.openingPrefix) {
+    const pref = charInfo.openingPrefix;
+    const first = lines[0].replace(/^[\s　]+/, "");
+    if (first.startsWith(pref)) {
+      const rest = first.slice(pref.length).replace(/^[\s　、,]+/, "");
+      lines[0] = rest ? `${pref} ${rest}` : pref;
+    } else {
+      const parts = first.split(/[\s　]+/);
+      const tail = parts.length >= 2 ? parts.slice(1).join("") : first;
+      lines[0] = `${pref} ${tail}`;
+    }
+  }
 
   const kakegoe = String(raw.kakegoe || "気良屋！").trim().slice(0, 12);
   const title = String(raw.title || "現代の一幕").trim().slice(0, 18);
@@ -256,7 +330,7 @@ export async function handleMakerAPI(request, env) {
   const charInfo = pickRandomCharacter();
   const promptPair = buildNanoriPrompt(text, charInfo);
   const rawResult = await callGeminiMaker(env, promptPair.systemPrompt, promptPair.userPrompt);
-  const cleanResult = sanitizeResult(rawResult);
+  const cleanResult = sanitizeResult(rawResult, charInfo);
   if (!cleanResult) {
     return new Response(
       JSON.stringify({ error: "ただいま幕間の準備中です。少し時間をおいて再度お試しください。" }),
@@ -264,14 +338,15 @@ export async function handleMakerAPI(request, env) {
     );
   }
 
-  // 生成成功後のみカウントを加算
-  await incrementLimits(env, ip, limitState);
+  // 生成成功後のみカウントを加算（日別・IP別・累計・キャラ別）
+  const stats = await incrementLimits(env, ip, limitState, charInfo.id);
 
   return new Response(
     JSON.stringify({
       ok: true,
       mode: "serifu",
       model: MAKER_MODEL,
+      stats,
       result: {
         ...cleanResult,
         character: {
