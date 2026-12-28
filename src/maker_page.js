@@ -53,7 +53,14 @@ export function makerPageHTML({ lang = "ja" } = {}) {
     <section class="mk-result" id="mk-result" hidden>
       <div class="mk-canvas-wrap">
         <canvas id="mk-canvas" width="1080" height="1350" role="img" aria-label="生成された白浪五人男の名乗りカード"></canvas>
+        <canvas id="mk-stage-motion" width="1080" height="1350" aria-hidden="true" hidden></canvas>
       </div>
+      <div class="mk-stage-actions">
+        <button type="button" class="mk-share-btn mk-share-copy" id="mk-stage-replay">もう一度見る</button>
+        <button type="button" class="mk-share-btn mk-share-copy" id="mk-stage-skip" hidden>スキップ</button>
+        <button type="button" class="mk-share-btn mk-share-copy" id="mk-stage-export">縦動画を保存</button>
+      </div>
+      <p class="mk-share-hint" id="mk-stage-status" aria-live="polite">動画保存は端末内で行います（対応形式は端末によります）。</p>
 
       <div class="mk-comment-box" id="mk-comment-box">
         <img src="https://kabukiplus.com/assets/keranosukelogo.png" alt="けらのすけ" class="mk-kera-avatar" width="48" height="48">
@@ -441,32 +448,187 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         brush.strokeText(text, 0, 0);
         brush.fillText(text, 0, 0);
 
-        // 掛け声の下だけを一時的に覆う。共有・長押し保存の対象は常に完成形。
-        var y = 204;
-        var animate = call.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (animate) {
-          var cover = call.cloneNode();
-          cover.getContext("2d").drawImage(canvas, 0, -y);
-        }
-        ctx.drawImage(call, 0, y);
-        if (!animate) return;
-
-        var wrap = canvas.parentNode;
-        [cover, call].forEach(function(layer) {
-          layer.setAttribute("aria-hidden", "true");
-          layer.style.cssText = "position:absolute;pointer-events:none;left:0;width:" + (100 * call.width / canvas.width) + "%;top:" + (100 * y / canvas.height) + "%";
-          wrap.appendChild(layer);
-        });
-        var flight = call.animate([
-          { transform: "translate(-105%, -80%) scale(.65)", opacity: 0 },
-          { transform: "translate(2%, 2%) scale(1.06)", opacity: 1, offset: .72 },
-          { transform: "none", opacity: 1 }
-        ], { delay: 700, duration: 520, easing: "cubic-bezier(.2,.7,.35,1)", fill: "both" });
-        flight.onfinish = flight.oncancel = function() {
-          cover.remove();
-          call.remove();
-        };
+        ctx.drawImage(call, 0, 204);
       }
+
+      // 完成PNGは常に保持し、画面・縦動画の演出は複製したレイヤーだけで再生する。
+      var stageMotion = document.getElementById("mk-stage-motion");
+      var stageReplay = document.getElementById("mk-stage-replay");
+      var stageSkip = document.getElementById("mk-stage-skip");
+      var stageExport = document.getElementById("mk-stage-export");
+      var stageStatus = document.getElementById("mk-stage-status");
+      var stageFrames = [];
+      var stageRaf = 0;
+      var stageAudio = null;
+      var stageExporting = false;
+      var stageDuration = 14000;
+      function captureStageFrame() {
+        var frame = document.createElement("canvas");
+        frame.width = canvas.width;
+        frame.height = canvas.height;
+        frame.getContext("2d").drawImage(canvas, 0, 0);
+        stageFrames.push(frame);
+      }
+      function openStageAudio() {
+        try {
+          var Ac = window.AudioContext || window.webkitAudioContext;
+          if (!Ac) return;
+          if (!stageAudio || stageAudio.state === "closed") stageAudio = new Ac();
+          if (stageAudio.state === "suspended") stageAudio.resume().catch(function(){});
+        } catch (e) {}
+      }
+      // 柝のような短い打音（端末内で合成する効果音。音楽・AI APIは使わない）。
+      function stageKnock(ac, destination, when) {
+        if (!ac || ac.state !== "running") return;
+        try {
+          var n = Math.floor(ac.sampleRate * .085);
+          var b = ac.createBuffer(1, n, ac.sampleRate);
+          var a = b.getChannelData(0);
+          for (var i = 0; i < n; i++) {
+            var t = i / ac.sampleRate;
+            a[i] = ((Math.random() * 2 - 1) * .44 + Math.sin(t * 2 * Math.PI * 1200) * .38)
+              * Math.exp(-t * 55);
+          }
+          var src = ac.createBufferSource();
+          var gain = ac.createGain();
+          gain.gain.value = .36;
+          src.buffer = b;
+          src.connect(gain); gain.connect(destination);
+          src.start(Math.max(ac.currentTime, when));
+        } catch (e) {}
+      }
+      function stageFrameAt(ms, frames) {
+        var lines = Math.max(0, frames.length - 2);
+        if (ms >= 10000) return frames[frames.length - 1];
+        var count = Math.max(0, Math.min(lines, Math.floor((ms - 3200) / 1600) + 1));
+        return frames[count] || frames[0];
+      }
+      function paintStage(target, frames, ms, portrait) {
+        var c = target.getContext("2d"), w = target.width, h = target.height;
+        var dw = portrait ? Math.round(w * .90) : w;
+        var dh = Math.round(dw * 1350 / 1080);
+        var dx = Math.round((w - dw) / 2);
+        var dy = portrait ? Math.round((h - dh) * .45) : 0;
+        c.fillStyle="#120e0c"; c.fillRect(0,0,w,h);
+        if (portrait) {
+          c.fillStyle="#e8c76a"; c.textAlign="center"; c.textBaseline="middle";
+          c.font="700 " + Math.round(w * .038) + "px 'Shippori Mincho B1', 'Yu Mincho', serif";
+          c.fillText("歌舞伎 × AI  白浪五人男 名乗り変換", w/2, Math.round(h * .075));
+          c.font="700 " + Math.round(w * .042) + "px 'Noto Sans JP', sans-serif";
+          c.fillText("KABUKI PLUS 歌舞伎道場", w/2, Math.round(h * .855));
+          c.font="500 " + Math.round(w * .032) + "px 'Noto Sans JP', sans-serif";
+          c.fillStyle="#fff8ea";
+          c.fillText("で検索 ／ 一日一回のお楽しみ", w/2, Math.round(h * .898));
+        }
+        var frame = stageFrameAt(ms,frames);
+        if (frame) c.drawImage(frame,dx,dy,dw,dh);
+        // 定式幕を横へ引き、役者の写真を現す。画面全体を点滅させない。
+        var progress = Math.min(1, Math.max(0,(ms - 350) / 1650));
+        if (progress < 1) {
+          var slide = progress * progress * (3 - 2 * progress) * dw;
+          c.save(); c.beginPath(); c.rect(dx,dy,dw,dh); c.clip();
+          var colors=["#181818","#C84B24","#2E6F40"], sw=dw/9;
+          for(var j=0;j<9;j++){
+            c.fillStyle=colors[j%3]; c.fillRect(dx+slide+j*sw,dy,sw+1,dh);
+          }
+          c.restore();
+        }
+      }
+      function stopStage() {
+        if (stageRaf) cancelAnimationFrame(stageRaf);
+        stageRaf=0; stageMotion.hidden=true; stageSkip.hidden=true;
+      }
+      function playStage(withSound) {
+        if (!stageFrames.length) return;
+        stopStage();
+        stageMotion.hidden=false; stageSkip.hidden=false;
+        var frames=stageFrames.slice(), start=performance.now(), knock=-1;
+        function tick(now) {
+          var ms=now-start;
+          paintStage(stageMotion,frames,ms,false);
+          if (withSound && stageAudio) {
+            var milestones=[0,350,10000];
+            if (knock+1 < milestones.length && ms >= milestones[knock+1]) {
+              knock++;
+              stageKnock(stageAudio,stageAudio.destination,stageAudio.currentTime);
+            }
+          }
+          if (ms<stageDuration) stageRaf=requestAnimationFrame(tick);
+          else stopStage();
+        }
+        stageRaf=requestAnimationFrame(tick);
+      }
+      stageReplay.addEventListener("click",function(){openStageAudio();playStage(true);});
+      stageSkip.addEventListener("click",stopStage);
+
+      // 動画は720×1280のCanvasを録画する。台詞再生成、サーバーへの送信、外部変換は一切なし。
+      if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
+        stageExport.disabled=true;
+        stageStatus.textContent="このブラウザでは動画保存に非対応です。画像保存は引き続き使えます。";
+      }
+      stageExport.addEventListener("click",async function(){
+        if (stageExporting || !stageFrames.length) return;
+        var choices=["video/mp4;codecs=avc1.42001f,mp4a.40.2","video/mp4;codecs=avc1,mp4a.40.2","video/webm;codecs=vp8,opus","video/webm;codecs=vp9,opus","video/webm"];
+        var type=choices.find(function(t){return !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(t);});
+        if(!type){ stageStatus.textContent="対応する動画形式がありません。画像保存をご利用ください。"; return; }
+        openStageAudio();
+        stageExporting=true; stageExport.disabled=true;
+        stageStatus.textContent="縦動画を作成中（約14秒）。この画面を開いたままお待ちください。";
+        var out=document.createElement("canvas"); out.width=720;out.height=1280;
+        var frames=stageFrames.slice(), stream=null, recorder=null, timer=0, start=0, chunks=[], recordingFailed=false;
+        var fileName="nanori_"+(lastShareMeta.file||"kera").replace(/^nanori_|[.]png$/g,"");
+        var finish=function(){
+          if(timer) clearInterval(timer);
+          if(stream) stream.getTracks().forEach(function(t){t.stop();});
+          stageExporting=false;stageExport.disabled=false;
+        };
+        try {
+          paintStage(out,frames,0,true);
+          stream=out.captureStream(24);
+          // 録画にも同じ短い効果音を入れる。音声非対応時は映像のみで保存する。
+          var audioOut=null;
+          try {
+            if(stageAudio && stageAudio.state==="running" && stageAudio.createMediaStreamDestination){
+              audioOut=stageAudio.createMediaStreamDestination();
+              audioOut.stream.getAudioTracks().forEach(function(t){stream.addTrack(t);});
+            }
+            recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:3000000});
+          } catch(e) {
+            stream.getAudioTracks().forEach(function(t){stream.removeTrack(t);t.stop();});
+            audioOut=null;
+            var silentTypes=["video/mp4;codecs=avc1.42001f","video/mp4;codecs=avc1","video/webm;codecs=vp8","video/webm"];
+            type=silentTypes.find(function(t){return !MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(t);}) || type;
+            recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:3000000});
+          }
+          recorder.ondataavailable=function(e){if(e.data.size) chunks.push(e.data);};
+          recorder.onerror=function(){
+            recordingFailed=true;
+            finish();stageStatus.textContent="動画保存に失敗しました。画像保存は使用できます。";
+          };
+          recorder.onstop=function(){
+            if(recordingFailed) return;
+            var blob=new Blob(chunks,{type:recorder.mimeType||type});
+            if(!blob.size){finish();stageStatus.textContent="動画が作成できませんでした。";return;}
+            var ext=/mp4/i.test(blob.type)?"mp4":"webm";
+            var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+            a.download=fileName+"."+ext;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function(){URL.revokeObjectURL(a.href);},30000);
+            finish();
+            stageStatus.textContent=ext==="mp4"?"MP4動画を保存しました。SNSに投稿できます。":"WebM動画を保存しました。SNSによってはMP4変換が必要です。";
+          };
+          recorder.start();start=performance.now();
+          if(audioOut && stageAudio){
+            var t=stageAudio.currentTime+.04;
+            [0,.35,10].forEach(function(offset){stageKnock(stageAudio,audioOut,t+offset);});
+          }
+          timer=setInterval(function(){
+            var ms=performance.now()-start;
+            paintStage(out,frames,Math.min(ms,stageDuration),true);
+            if(ms>=stageDuration){clearInterval(timer);timer=0;if(recorder.state!=="inactive")recorder.stop();}
+          },1000/24);
+        } catch(e){finish();stageStatus.textContent="動画保存が利用できません。画像保存をご利用ください。";}
+      });
 
       async function drawNanoriCard(data, originalText) {
         var W = 1080, H = 1350;
@@ -493,8 +655,9 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         var photo = results[0];
         var sealImg = results[1];
 
-        // ローカルで続けて生成した場合は前の演出を片付ける。
-        canvas.parentNode.querySelectorAll("canvas[aria-hidden]").forEach(function(layer) { layer.remove(); });
+        // 新しい結果に切り替える。完成画像と画面演出を分離する。
+        stopStage();
+        stageFrames=[];
         ctx.fillStyle = "#120E0C";
         ctx.fillRect(0, 0, W, H);
 
@@ -573,6 +736,18 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           drawNftNameplate(photo, 898, 258, 114);
         }
 
+        ctx.textBaseline = "middle";
+        // 元のひとこと
+        ctx.fillStyle = "#C8B89A";
+        ctx.font = "500 25px 'Noto Sans JP', sans-serif";
+        ctx.textAlign = "center";
+        var shortOrig = originalText.length > 26 ? originalText.slice(0, 26) + "…" : originalText;
+        ctx.fillText("お題：" + shortOrig, W / 2, 1192);
+
+        drawKeraSeal(sealImg, 152, 1138, 124);
+
+        captureStageFrame();
+
         // 名乗り台詞（右側の暗いエリアに縦書き・最後の1行を金色で強調）
         var lines = String(data.serifu || "").split(/\\n+/).map(function(s){ return s.trim(); }).filter(Boolean).slice(0, 4);
         var colCount = lines.length || 1;
@@ -598,20 +773,12 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           var colFont = isLast ? Math.min(54, Math.floor(fontSize * 1.08)) : fontSize;
           var colColor = isLast ? "#E8C76A" : "#FFF8EA";
           drawVerticalColumn(lines[i], x, startY, colFont, lineStep, colColor, "700");
+          captureStageFrame();
         }
         ctx.restore();
 
-        ctx.textBaseline = "middle";
-        // 元のひとこと
-        ctx.fillStyle = "#C8B89A";
-        ctx.font = "500 25px 'Noto Sans JP', sans-serif";
-        ctx.textAlign = "center";
-        var shortOrig = originalText.length > 26 ? originalText.slice(0, 26) + "…" : originalText;
-        ctx.fillText("お題：" + shortOrig, W / 2, 1192);
-
-        drawKeraSeal(sealImg, 152, 1138, 124);
-
         if (data.kakegoe) drawKakegoe(data.kakegoe);
+        captureStageFrame();
         canvas.setAttribute("aria-label", "白浪五人男 名乗り変換 配役：" + (ch.name || "") + " " + (data.serifu || "").replace(/\\n/g, " ") + (data.kakegoe ? " 大向こう「" + data.kakegoe + "」" : ""));
       }
 
@@ -702,6 +869,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
       }
 
       async function runGenerate() {
+        if (submitBtn.disabled) return;
         var already = getTodaySaved();
         if (!isLocalHost && already) {
           applyDailyLockUI(already);
@@ -716,6 +884,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
         }
 
         submitBtn.disabled = true;
+        openStageAudio();
         statusEl.textContent = "";
         startCurtain();
         try {
@@ -741,6 +910,7 @@ export function makerPageHTML({ lang = "ja" } = {}) {
           applyDailyLockUI(record);
           // 当日のカードを復元したときは、入力欄を通り過ぎないようにする。
           resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) playStage(true);
         } catch (e) {
           stopCurtain();
           submitBtn.disabled = false;
@@ -960,6 +1130,11 @@ export function makerPageHTML({ lang = "ja" } = {}) {
     .mk-result { max-width: 560px; margin: 18px auto 0; }
     .mk-canvas-wrap { position: relative; border-radius: 14px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,0.18); background: #120E0C; }
     #mk-canvas { width: 100%; height: auto; display: block; }
+    #mk-stage-motion { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+    #mk-stage-motion[hidden], .mk-stage-actions [hidden] { display:none !important; }
+    .mk-stage-actions { margin:12px 0 4px; display:flex; flex-wrap:wrap; gap:8px; }
+    .mk-stage-actions button { flex:1; min-width:110px; border:1px solid #a8873a; }
+    .mk-stage-actions button:disabled { opacity:.5; cursor:not-allowed; }
 
     .mk-comment-box {
       margin-top: 14px; padding: 14px; border-radius: var(--radius-md, 14px);
